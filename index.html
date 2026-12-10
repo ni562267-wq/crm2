@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>CRM холодных звонков</title>
+<meta name="claude:search" content="Мини-приложение CRM для холодных звонков: список лидов, результат звонка, время перезвона, заметки, импорт списка и поиск. Сверху четыре счётчика: звонков сегодня, к перезвону, интерес, клиенты. Подстраивается под тему Telegram.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#fff;--card:#f1f3f5;--tx:#16181a;--hint:#6b7280;--ac:#2481cc;--act:#fff;--red:#d23b3b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17191c;--card:#23262a;--tx:#f2f3f4;--hint:#9aa1a9}}
+:root[data-theme="dark"]{--bg:#17191c;--card:#23262a;--tx:#f2f3f4;--hint:#9aa1a9}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,"Segoe UI",Roboto,sans-serif;padding:16px 16px 96px;max-width:560px;margin-inline:auto}
+h1{font-size:22px;margin:4px 0 14px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.stat{background:var(--card);border:2px solid transparent;border-radius:12px;padding:10px 4px;text-align:center;color:var(--tx);font:inherit;cursor:pointer}
+.stat b{display:block;font-size:24px}
+.stat span{font-size:11px;color:var(--hint)}
+.stat.on{border-color:var(--ac)}
+input,select,textarea{width:100%;font:inherit;color:var(--tx);background:var(--card);border:0;border-radius:10px;padding:12px;margin:0 0 10px}
+.search{margin:14px 0 8px}
+.lead{display:flex;gap:10px;align-items:center;background:var(--card);border-radius:12px;padding:12px;margin-bottom:8px}
+.main{flex:1;min-width:0;cursor:pointer}
+.main b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{font-size:13px;color:var(--hint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub.late{color:var(--red)}
+.tag{font-size:12px;padding:3px 8px;border-radius:20px;background:var(--bg);white-space:nowrap}
+.call{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--ac);color:var(--act);text-decoration:none;font-size:18px}
+.empty{text-align:center;color:var(--hint);padding:36px 12px}
+.note{text-align:center;font-size:12px;color:var(--hint);margin-top:18px}
+.fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;gap:10px}
+.fab button{width:54px;height:54px;border-radius:50%;border:0;font-size:24px;background:var(--ac);color:var(--act);cursor:pointer}
+.fab .alt{background:var(--card);color:var(--tx);font-size:20px}
+.ov{position:fixed;inset:0;background:#0007;display:none;align-items:flex-end;z-index:5}
+.ov.show{display:flex}
+.sheet{background:var(--bg);width:100%;max-width:560px;margin:0 auto;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));max-height:92%;overflow-y:auto}
+.sheet h2{font-size:18px;margin:0 0 12px}
+label{display:block;font-size:13px;color:var(--hint);margin:0 0 4px}
+.row{display:flex;gap:8px}
+.btn{flex:1;border:0;border-radius:10px;padding:13px;font:inherit;font-weight:600;background:var(--ac);color:var(--act);cursor:pointer}
+.btn.sec{background:var(--card);color:var(--tx)}
+.btn.del{background:var(--card);color:var(--red)}
+textarea{min-height:140px;resize:vertical}
+</style>
+</head>
+<body>
+<h1>📞 Звонки</h1>
+<div class="stats" id="stats"></div>
+<input class="search" id="q" type="search" placeholder="Поиск по названию, телефону, заметке">
+<div id="list"></div>
+<div class="note">Данные хранятся в приложении на этом устройстве</div>
+<div class="fab"><button class="alt" id="bImp" aria-label="Импорт">⇪</button><button id="bAdd" aria-label="Новый лид">+</button></div>
+
+<div class="ov" id="ovLead"><div class="sheet">
+<h2 id="lt">Новый лид</h2>
+<label for="fName">Название</label><input id="fName" placeholder="Компания или имя">
+<label for="fPhone">Телефон</label><input id="fPhone" type="tel" placeholder="+7 900 000-00-00">
+<label for="fRes">Результат звонка</label><select id="fRes"></select>
+<div id="cbBox"><label for="fCb">Перезвонить</label><input id="fCb" type="datetime-local"></div>
+<label for="fNote">Заметка</label><textarea id="fNote" style="min-height:80px"></textarea>
+<div class="row"><button class="btn del" id="bDel">Удалить</button><button class="btn sec" data-close>Отмена</button><button class="btn" id="bSave">Сохранить</button></div>
+</div></div>
+
+<div class="ov" id="ovImp"><div class="sheet">
+<h2>Импорт лидов</h2>
+<label for="fImp">Один лид в строке: название, телефон</label>
+<textarea id="fImp" placeholder="Кафе Уют, +7 900 111-22-33&#10;Автосервис Мотор +7 900 444-55-66"></textarea>
+<div class="row"><button class="btn sec" id="bExp">Экспорт</button><button class="btn sec" data-close>Закрыть</button><button class="btn" id="bDoImp">Добавить</button></div>
+</div></div>
+
+<script>
+const K='crm.leads.v1',R={new:'Новый',nodial:'Не дозвонился',callback:'Перезвонить',interest:'Интерес',client:'Клиент',refuse:'Отказ'};
+const PH=/\+?\d[\d\s()\-]{5,}\d/;
+let leads=[],filter='all',q='',editId=null;
+try{leads=JSON.parse(localStorage.getItem(K)||'[]')}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(leads))}catch(e){}};
+try{const p=new URLSearchParams(location.hash.slice(1)).get('tgWebAppThemeParams');if(p){const t=JSON.parse(p),m={bg_color:'--bg',secondary_bg_color:'--card',text_color:'--tx',hint_color:'--hint',button_color:'--ac',button_text_color:'--act'};for(const k in m)if(t[k])document.documentElement.style.setProperty(m[k],t[k])}}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today=t=>new Date(t).toDateString()===new Date().toDateString();
+const fmt=t=>new Date(t).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const loc=d=>{const z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes())};
+$('fRes').innerHTML=Object.entries(R).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
+
+function render(){
+  const n=r=>leads.filter(l=>l.result===r).length;
+  const td=leads.reduce((s,l)=>s+l.calls.filter(today).length,0);
+  const S=[['today',td,'Звонков сегодня'],['callback',n('callback'),'К перезвону'],['interest',n('interest'),'Интерес'],['client',n('client'),'Клиенты']];
+  $('stats').innerHTML=S.map(s=>'<button class="stat'+(filter===s[0]?' on':'')+'" data-f="'+s[0]+'"><b>'+s[1]+'</b><span>'+s[2]+'</span></button>').join('');
+  const now=Date.now(),late=l=>l.result==='callback'&&l.cb&&l.cb<now;
+  let a=leads.filter(l=>filter==='all'||(filter==='today'?l.calls.some(today):l.result===filter));
+  if(q){const s=q.toLowerCase();a=a.filter(l=>(l.name+' '+l.phone+' '+l.note).toLowerCase().includes(s))}
+  a.sort((x,y)=>(late(y)-late(x))||(y.upd-x.upd));
+  $('list').innerHTML=a.length?a.map(l=>{
+    const sub=l.result==='callback'&&l.cb?'Перезвонить: '+fmt(l.cb):(l.note||l.phone||'');
+    return '<div class="lead"><div class="main" data-edit="'+l.id+'"><b>'+esc(l.name||l.phone)+'</b><div class="sub'+(late(l)?' late':'')+'">'+esc(l.name&&l.phone?l.phone+' · ':'')+esc(sub)+'</div></div><span class="tag">'+R[l.result]+'</span>'+(l.phone?'<a class="call" href="tel:'+esc(l.phone.replace(/[^\d+]/g,''))+'" aria-label="Позвонить">📞</a>':'')+'</div>';
+  }).join(''):'<div class="empty">'+(leads.length?'Ничего не найдено':'Пока пусто. Нажмите + или ⇪, чтобы добавить лидов.')+'</div>';
+}
+function openLead(id){
+  editId=id;const l=leads.find(x=>x.id===id)||{name:'',phone:'',result:'new',cb:0,note:''};
+  $('lt').textContent=id?'Лид':'Новый лид';
+  $('fName').value=l.name;$('fPhone').value=l.phone;$('fRes').value=l.result;$('fNote').value=l.note;
+  $('fCb').value=l.cb?loc(new Date(l.cb)):'';$('bDel').style.display=id?'':'none';cbShow();
+  $('ovLead').classList.add('show');
+}
+function cbShow(){$('cbBox').style.display=$('fRes').value==='callback'?'':'none'}
+$('fRes').onchange=()=>{cbShow();if($('fRes').value==='callback'&&!$('fCb').value){const d=new Date();d.setDate(d.getDate()+1);d.setHours(10,0,0,0);$('fCb').value=loc(d)}};
+$('bSave').onclick=()=>{
+  const name=$('fName').value.trim(),phone=$('fPhone').value.trim();
+  if(!name&&!phone){$('fName').focus();return}
+  const res=$('fRes').value,cb=res==='callback'&&$('fCb').value?new Date($('fCb').value).getTime():0;
+  let l=leads.find(x=>x.id===editId);
+  if(!l){l={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),calls:[],result:'new'};leads.push(l)}
+  if(res!==l.result&&res!=='new')l.calls.push(Date.now());
+  Object.assign(l,{name,phone,result:res,cb,note:$('fNote').value.trim(),upd:Date.now()});
+  save();render();$('ovLead').classList.remove('show');
+};
+$('bDel').onclick=()=>{leads=leads.filter(x=>x.id!==editId);save();render();$('ovLead').classList.remove('show')};
+$('bDoImp').onclick=()=>{
+  let c=0;
+  $('fImp').value.split('\n').forEach(line=>{
+    line=line.trim();if(!line)return;
+    const m=line.match(PH),phone=m?m[0].trim():'',name=line.replace(PH,'').replace(/^[\s,;\-–|]+|[\s,;\-–|]+$/g,'');
+    leads.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,phone,result:'new',cb:0,note:'',calls:[],upd:Date.now()+c});c++;
+  });
+  if(c){save();render();$('fImp').value='';$('ovImp').classList.remove('show')}
+};
+$('bExp').onclick=()=>{$('fImp').value=leads.map(l=>[l.name,l.phone,R[l.result],l.note].join(', ')).join('\n');$('fImp').select()};
+$('bAdd').onclick=()=>openLead(null);
+$('bImp').onclick=()=>$('ovImp').classList.add('show');
+$('q').oninput=e=>{q=e.target.value.trim();render()};
+document.addEventListener('click',e=>{
+  const t=e.target,f=t.closest('[data-f]'),ed=t.closest('[data-edit]');
+  if(f){filter=filter===f.dataset.f?'all':f.dataset.f;render()}
+  else if(ed)openLead(ed.dataset.edit);
+  else if(t.closest('[data-close]')||t.classList.contains('ov'))document.querySelectorAll('.ov').forEach(o=>o.classList.remove('show'));
+});
+render();
+</script>
+</body>
+</html>
